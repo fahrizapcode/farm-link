@@ -234,6 +234,39 @@ export const en: Dict = {
         d: "Farmer data and plot geometry stay off-chain. Public plot IDs are salted hashes that cannot be traced back.",
       },
     ],
+    proof: {
+      proofHash: "Proof hash",
+      sender: "Recording account",
+      chainDesc: "Each deposit is hashed, then combined into one Merkle root.",
+      disclaimer:
+        "A matching hash proves the lot data has not changed since it was recorded. It does not prove the original data was correct, and it is not a legal determination or a certificate.",
+      status: {
+        cocok: {
+          judul: "Matches the Stellar record",
+          isi: "The lot data was just recomputed and equals the hash recorded on Stellar testnet.",
+        },
+        "belum-dicatat": {
+          judul: "Not recorded on Stellar yet",
+          isi: "This lot exists in FarmLink, but its hash has not been written to Stellar.",
+        },
+        menunggu: {
+          judul: "Awaiting confirmation",
+          isi: "The transaction was sent but is not readable on the ledger yet. Try again shortly.",
+        },
+        "data-berubah": {
+          judul: "Lot data has changed",
+          isi: "The data in FarmLink no longer produces this hash. Do not rely on this lot until the supplier explains.",
+        },
+        "ledger-beda": {
+          judul: "Does not match Stellar",
+          isi: "The Stellar record is missing or differs from this lot's hash.",
+        },
+        "ledger-tak-terbaca": {
+          judul: "Stellar could not be read",
+          isi: "The Stellar network is unreachable right now, so this hash cannot be confirmed. Try again later.",
+        },
+      },
+    },
     result: {
       header: "Lot verification · public",
       another: "Verify another",

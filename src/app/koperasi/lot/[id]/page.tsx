@@ -14,19 +14,22 @@ import {
   TableWrap,
   Td,
   Th,
-  inputClass,
 } from "@/components/ui";
 import {
   formatKg,
   formatTanggal,
-  getKebun,
-  getLot,
-  getPetani,
   koperasi,
   lot,
   paket,
-  setoranLot,
 } from "@/lib/data";
+import { getAnchor } from "@/lib/server/anchor";
+import { getLotRow, lotDeposits } from "@/lib/server/lots";
+import { explorerTxUrl } from "@/lib/server/stellar";
+import { store } from "@/lib/server/store";
+import { depositHash } from "@/lib/proof/deposit";
+import { volumePerKebun } from "@/lib/volume";
+import { AnchorButton } from "./anchor-button";
+import { NoteForm } from "./note-form";
 
 export function generateStaticParams() {
   return lot.map((l) => ({ id: l.id }));
@@ -42,23 +45,13 @@ export default function Page({ params }: PageProps<"/koperasi/lot/[id]">) {
 
 async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const l = getLot(id);
+  const db = await store();
+  const l = getLotRow(db, id);
   if (!l) notFound();
-  const st = setoranLot(l);
+  const st = lotDeposits(db, l.id);
+  const anchor = getAnchor(db, l.id);
   const pk = paket.find((p) => p.lotId === l.id);
-
-  // Cek kewajaran volume per kebun asal
-  const perKebun = Object.values(
-    st.reduce<Record<string, { kebunId: string; kg: number }>>((acc, s) => {
-      acc[s.kebunId] ??= { kebunId: s.kebunId, kg: 0 };
-      acc[s.kebunId].kg += s.beratKg;
-      return acc;
-    }, {}),
-  ).map((r) => {
-    const k = getKebun(r.kebunId)!;
-    const kapasitas = Math.round(k.luasHa * koperasi.hasilPerHaKg[k.komoditas]);
-    return { ...r, k, kapasitas, lebih: r.kg > kapasitas };
-  });
+  const perKebun = volumePerKebun(st);
   const adaLebih = perKebun.some((r) => r.lebih);
 
   return (
@@ -73,10 +66,8 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
         actions={
           <>
             <LotStatus status={l.status} />
-            {pk ? (
+            {pk && (
               <PillLink href={`/koperasi/paket/${pk.id}`}>Buka paket data</PillLink>
-            ) : (
-              <PillLink href="/koperasi/paket/PKT-2026-010">Buat paket data</PillLink>
             )}
           </>
         }
@@ -93,10 +84,7 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
             <KeyVal k="Kebun asal" v={perKebun.length} />
             <KeyVal k="Perantara dalam rantai" v="Maks. 1 pengepul" />
             <KeyVal k="Negara produksi" v="Indonesia" />
-            <KeyVal
-              k="Merkle root"
-              v={l.merkleRoot ? <Mono>{l.merkleRoot}</Mono> : <span className="text-muted">Menunggu batch berikutnya</span>}
-            />
+            <KeyVal k="Merkle root" v={<Mono className="break-all">{l.merkleRoot}</Mono>} />
           </div>
         </Card>
 
@@ -107,23 +95,23 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
           />
           <ul className="divide-y divide-line">
             {perKebun.map((r) => {
-              const pct = Math.min(100, (r.kg / r.kapasitas) * 100);
+              const pct = Math.min(100, (r.kg / r.kapasitasKg) * 100);
               return (
                 <li key={r.kebunId} className="px-5 py-4">
                   <div className="flex items-center justify-between gap-3 text-sm">
                     <Link href={`/koperasi/kebun/${r.kebunId}`} className="font-medium hover:underline">
-                      {r.k.nama}
+                      {r.namaKebun}
                     </Link>
                     <span className={r.lebih ? "text-bad" : "text-muted"}>
-                      {formatKg(r.kg)} / {formatKg(r.kapasitas)}
+                      {formatKg(r.kg)} / {formatKg(r.kapasitasKg)}
                     </span>
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink/[0.06]">
                     <div className={r.lebih ? "h-full bg-bad" : "h-full bg-ok"} style={{ width: `${pct}%` }} />
                   </div>
                   <p className="mt-1.5 text-xs text-muted">
-                    {r.k.luasHa} ha · {getPetani(r.k.petaniId)?.nama}
-                    {r.lebih && ` · melebihi kapasitas ${formatKg(r.kg - r.kapasitas)}`}
+                    {r.luasHa} ha · {r.namaPetani}
+                    {r.lebih && ` · melebihi kapasitas ${formatKg(r.kg - r.kapasitasKg)}`}
                   </p>
                 </li>
               );
@@ -134,18 +122,16 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
               <p className="flex items-center gap-2 text-sm font-medium text-warn">
                 <AlertTriangle className="size-4" /> Volume melebihi kapasitas kebun asal
               </p>
-              <p className="mt-1 text-xs text-muted">Paket baru bisa dibuat setelah pengelola menambahkan catatan.</p>
-              <textarea
-                className={`${inputClass} mt-3`}
-                rows={2}
-                defaultValue={l.catatanPengelola}
-                placeholder="Contoh: kebun baru diukur ulang, luas sebenarnya 5,8 ha; menunggu versi geometri baru."
-              />
-              <div className="mt-3 flex justify-end">
-                <PillLink href="/koperasi/paket/PKT-2026-010" variant="dark">
-                  Simpan catatan
-                </PillLink>
-              </div>
+              {l.catatanPengelola ? (
+                <p className="mt-2 text-sm">Catatan pengelola: {l.catatanPengelola}</p>
+              ) : (
+                <>
+                  <p className="mt-1 text-xs text-muted">
+                    Lot baru bisa dicatat ke Stellar setelah pengelola menambahkan catatan.
+                  </p>
+                  <NoteForm lotId={l.id} />
+                </>
+              )}
             </div>
           ) : (
             <p className="flex items-center gap-2 border-t border-line px-5 py-4 text-sm text-ok">
@@ -154,6 +140,44 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
           )}
         </Card>
       </div>
+
+      <Card className="mt-4">
+        <CardHeader
+          title="Bukti on-chain"
+          desc="Hanya hash yang ditulis ke Stellar testnet. Data petani dan kebun tetap di database."
+          action={
+            anchor?.status === "tercatat" ? (
+              <Badge tone="ok">Tercatat</Badge>
+            ) : l.status === "siap-paket" || l.status === "terkirim" ? (
+              <AnchorButton lotId={l.id} menunggu={anchor !== null} />
+            ) : (
+              <Badge>Belum bisa dicatat</Badge>
+            )
+          }
+        />
+        <div className="divide-y divide-line px-5">
+          <KeyVal
+            k="Hash bukti"
+            v={
+              <Link href={`/verifikasi/${l.proofHash}`} className="hover:underline">
+                <Mono className="break-all">{l.proofHash}</Mono>
+              </Link>
+            }
+          />
+          {anchor && (
+            <KeyVal
+              k="Transaksi"
+              v={
+                <a href={explorerTxUrl(anchor.txHash)} target="_blank" rel="noreferrer" className="hover:underline">
+                  <Mono className="break-all">{anchor.txHash}</Mono>
+                </a>
+              }
+            />
+          )}
+          {anchor?.status === "tercatat" && <KeyVal k="Ledger" v={anchor.ledger} />}
+          {anchor?.status === "menunggu" && <KeyVal k="Status" v="Menunggu konfirmasi jaringan" />}
+        </div>
+      </Card>
 
       <Card className="mt-4">
         <CardHeader title="Rantai setoran" desc="Setiap setoran menunjuk ke versi geometri yang berlaku saat panen." />
@@ -165,7 +189,7 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
               <Th className="text-right">Berat</Th>
               <Th>Periode panen</Th>
               <Th>Penerima</Th>
-              <Th>Hash on-chain</Th>
+              <Th>Hash setoran</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -176,9 +200,9 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
                   <span className="block text-xs text-muted">{formatTanggal(s.tanggalSetor)}</span>
                 </Td>
                 <Td>
-                  {getPetani(s.petaniId)?.nama}
+                  {s.namaPetani}
                   <span className="block text-xs text-muted">
-                    {s.kebunId} · geometri v{getKebun(s.kebunId)?.geometri.at(-1)?.versi}
+                    {s.kebunId} · geometri v{s.versiGeometri}
                   </span>
                 </Td>
                 <Td className="text-right">{formatKg(s.beratKg)}</Td>
@@ -186,8 +210,8 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
                 <Td className="text-muted">{s.penerima}</Td>
                 <Td>
                   <span className="inline-flex items-center gap-1.5">
-                    <Link2 className="size-3.5 text-ok" />
-                    <Mono>{s.hash}</Mono>
+                    <Link2 className="size-3.5 text-muted" />
+                    <Mono>{depositHash(s).slice(0, 12)}…</Mono>
                   </span>
                 </Td>
               </tr>

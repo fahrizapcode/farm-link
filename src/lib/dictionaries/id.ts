@@ -233,6 +233,39 @@ export const id = {
         d: "Data petani dan geometri kebun tetap off-chain. ID kebun publik berupa hash dengan salt dan tidak bisa dilacak balik.",
       },
     ],
+    proof: {
+      proofHash: "Hash bukti",
+      sender: "Akun pencatat",
+      chainDesc: "Setiap setoran di-hash, lalu digabung menjadi satu Merkle root.",
+      disclaimer:
+        "Kecocokan hash membuktikan data lot tidak berubah sejak dicatat. Ini tidak membuktikan data awalnya benar, dan bukan putusan hukum atau sertifikat.",
+      status: {
+        cocok: {
+          judul: "Cocok dengan catatan Stellar",
+          isi: "Data lot dihitung ulang barusan dan hasilnya sama dengan hash yang tercatat di Stellar testnet.",
+        },
+        "belum-dicatat": {
+          judul: "Belum dicatat ke Stellar",
+          isi: "Lot ini ada di FarmLink, tetapi hash-nya belum ditulis ke Stellar.",
+        },
+        menunggu: {
+          judul: "Menunggu konfirmasi",
+          isi: "Transaksi sudah dikirim, tetapi belum terbaca di ledger. Coba lagi sebentar.",
+        },
+        "data-berubah": {
+          judul: "Data lot berubah",
+          isi: "Data di FarmLink tidak lagi menghasilkan hash ini. Jangan andalkan lot ini sebelum pemasok menjelaskan.",
+        },
+        "ledger-beda": {
+          judul: "Tidak cocok dengan Stellar",
+          isi: "Catatan di Stellar tidak ada atau isinya berbeda dari hash lot ini.",
+        },
+        "ledger-tak-terbaca": {
+          judul: "Stellar tidak bisa dibaca",
+          isi: "Jaringan Stellar sedang tidak bisa dihubungi, jadi hash ini belum bisa dipastikan. Coba lagi nanti.",
+        },
+      },
+    },
     result: {
       header: "Verifikasi lot · publik",
       another: "Verifikasi lot lain",

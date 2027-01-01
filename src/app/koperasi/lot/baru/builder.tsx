@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 import { ChevronLeft, Lock } from "lucide-react";
 import {
   Badge,
@@ -10,24 +11,48 @@ import {
   Field,
   KebunStatusBadge,
   PageHeader,
-  PillLink,
+  PillButton,
   cx,
   inputClass,
 } from "@/components/ui";
-import { formatKg, formatTanggal, getKebun, getPetani, koperasi, setoran } from "@/lib/data";
+import { formatKg, formatTanggal, type Komoditas, type StatusKebun } from "@/lib/data";
+import { sendJson } from "@/lib/send-json";
+import { volumePerKebun, type SetoranVolume } from "@/lib/volume";
 
-export function LotBuilder() {
-  const tersedia = setoran.filter((s) => !s.lotId);
-  const bisa = (kebunId: string) => getKebun(kebunId)?.status === "siap-ekspor";
-  const [pilih, setPilih] = useState<string[]>(tersedia.filter((s) => bisa(s.kebunId)).map((s) => s.id));
+export type SetoranPilihan = SetoranVolume & {
+  id: string;
+  statusKebun: StatusKebun;
+  tanggalSetor: string;
+  periodePanen: string;
+};
+
+const KODE_HS: Record<Komoditas, string> = { Kopi: "0901.11 · kopi", Kakao: "1801.00 · kakao" };
+
+export function LotBuilder({ tersedia, kodeAwal }: { tersedia: SetoranPilihan[]; kodeAwal: string }) {
+  const router = useRouter();
+  const bisa = (s: SetoranPilihan) => s.statusKebun === "siap-ekspor";
+  const [pilih, setPilih] = useState<string[]>(tersedia.filter(bisa).map((s) => s.id));
+  const [kode, setKode] = useState(kodeAwal);
+  const [deskripsi, setDeskripsi] = useState("Green coffee Arabika Gayo, semi-washed, grade 1");
+  const [error, setError] = useState("");
+  const [sibuk, mulai] = useTransition();
 
   const terpilih = tersedia.filter((s) => pilih.includes(s.id));
   const total = terpilih.reduce((a, s) => a + s.beratKg, 0);
-  const kebunIds = [...new Set(terpilih.map((s) => s.kebunId))];
-  const kapasitas = kebunIds.reduce((a, id) => {
-    const k = getKebun(id)!;
-    return a + k.luasHa * koperasi.hasilPerHaKg[k.komoditas];
-  }, 0);
+  const perKebun = volumePerKebun(terpilih);
+  const kapasitas = perKebun.reduce((a, r) => a + r.kapasitasKg, 0);
+  const adaLebih = perKebun.some((r) => r.lebih);
+
+  const bentuk = () =>
+    mulai(async () => {
+      setError("");
+      try {
+        const lot = await sendJson<{ id: string }>("/api/lots", { kode, deskripsi, setoranIds: pilih });
+        router.push(`/koperasi/lot/${lot.id}`);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    });
 
   const toggle = (id: string) => setPilih((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
 
@@ -47,8 +72,7 @@ export function LotBuilder() {
           <CardHeader title="Pilih setoran" desc={`${tersedia.length} setoran belum masuk lot`} />
           <ul className="divide-y divide-line">
             {tersedia.map((s) => {
-              const k = getKebun(s.kebunId)!;
-              const ok = bisa(s.kebunId);
+              const ok = bisa(s);
               return (
                 <li key={s.id}>
                   <label
@@ -69,13 +93,13 @@ export function LotBuilder() {
                     )}
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">
-                        {getPetani(s.petaniId)?.nama} · {formatKg(s.beratKg)}
+                        {s.namaPetani} · {formatKg(s.beratKg)}
                       </p>
                       <p className="truncate text-xs text-muted">
-                        {s.id} · {k.nama} · {formatTanggal(s.tanggalSetor)} · panen {s.periodePanen}
+                        {s.id} · {s.namaKebun} · {formatTanggal(s.tanggalSetor)} · panen {s.periodePanen}
                       </p>
                     </div>
-                    <KebunStatusBadge status={k.status} />
+                    <KebunStatusBadge status={s.statusKebun} />
                   </label>
                 </li>
               );
@@ -88,25 +112,14 @@ export function LotBuilder() {
             <CardHeader title="Detail lot" />
             <div className="grid gap-4 p-5">
               <Field label="Kode lot">
-                <input className={inputClass} defaultValue="LG-ARB-017" />
+                <input className={inputClass} value={kode} onChange={(e) => setKode(e.target.value)} />
               </Field>
               <Field label="Deskripsi produk">
-                <input className={inputClass} defaultValue="Green coffee Arabika Gayo, semi-washed, grade 1" />
+                <input className={inputClass} value={deskripsi} onChange={(e) => setDeskripsi(e.target.value)} />
               </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Kode HS">
-                  <select className={inputClass} defaultValue="0901.11">
-                    <option value="0901.11">0901.11 · kopi</option>
-                    <option value="1801.00">1801.00 · kakao</option>
-                  </select>
-                </Field>
-                <Field label="Jenis pernyataan">
-                  <select className={inputClass}>
-                    <option>Per pengiriman</option>
-                    <option>Tahunan</option>
-                  </select>
-                </Field>
-              </div>
+              <Field label="Kode HS">
+                <input className={inputClass} value={terpilih[0] ? KODE_HS[terpilih[0].komoditas] : "—"} readOnly />
+              </Field>
             </div>
           </Card>
 
@@ -120,23 +133,33 @@ export function LotBuilder() {
               </div>
               <div className="flex justify-between">
                 <span className="text-white/60">Kebun asal</span>
-                <span>{kebunIds.length}</span>
+                <span>{perKebun.length}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-white/60">Kapasitas kebun asal</span>
-                <span>{formatKg(Math.round(kapasitas))}</span>
+                <span>{formatKg(kapasitas)}</span>
               </div>
             </div>
             <div className="mt-4">
-              {total <= kapasitas ? (
+              {!adaLebih ? (
                 <Badge tone="lime">Volume wajar</Badge>
               ) : (
                 <Badge tone="warn">Melebihi kapasitas · butuh catatan</Badge>
               )}
             </div>
-            <PillLink href="/koperasi/lot/LOT-2026-014" className="mt-6 w-full justify-between">
-              Bentuk lot
-            </PillLink>
+            {error && (
+              <p role="alert" className="mt-4 rounded-2xl bg-white/10 p-3 text-sm">
+                {error}
+              </p>
+            )}
+            <PillButton
+              arrow
+              className="mt-6 w-full !justify-between"
+              onClick={bentuk}
+              disabled={sibuk || terpilih.length === 0}
+            >
+              {sibuk ? "Membentuk lot…" : "Bentuk lot"}
+            </PillButton>
           </Card>
         </div>
       </div>
