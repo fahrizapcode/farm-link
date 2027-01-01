@@ -146,3 +146,16 @@ export function createLot(db: DatabaseSync, input: LotBaru, now = new Date()): L
     return getLotRow(db, isi.id)!;
   });
 }
+
+/** Catatan pengelola membuka lot yang tertahan karena volumenya melebihi kapasitas. */
+export function addLotNote(db: DatabaseSync, id: string, catatan: unknown): LotRow {
+  const teks = typeof catatan === "string" ? catatan.trim() : "";
+  if (teks.length < 10 || teks.length > 1000) throw new LotError(400, "Catatan harus 10-1000 karakter.");
+  return transaction(db, () => {
+    const l = getLotRow(db, id);
+    if (!l) throw new LotError(404, "Lot tidak ditemukan.");
+    if (l.status !== "perlu-catatan") throw new LotError(409, "Lot ini tidak sedang menunggu catatan.");
+    db.prepare("UPDATE lot SET catatan_pengelola = ?, status = 'siap-paket' WHERE id = ?").run(teks, id);
+    return getLotRow(db, id)!;
+  });
+}
