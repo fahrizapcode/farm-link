@@ -74,3 +74,75 @@ export const lotDeposits = (db: DatabaseSync, lotId: string) =>
 
 export const availableDeposits = (db: DatabaseSync) =>
   db.prepare(`${PILIH_SETORAN} WHERE s.lot_id IS NULL ORDER BY s.id`).all().map(baris<SetoranRow>);
+
+const KODE_HS: Record<Komoditas, string> = { Kopi: "0901.11", Kakao: "1801.00" };
+
+export type LotBaru = { kode: string; deskripsi: string; setoranIds: string[] };
+
+export function parseLotBaru(body: unknown): LotBaru {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const kode = typeof b.kode === "string" ? b.kode.trim().toUpperCase() : "";
+  const deskripsi = typeof b.deskripsi === "string" ? b.deskripsi.trim() : "";
+  if (!/^[A-Z0-9-]{3,30}$/.test(kode)) {
+    throw new LotError(400, "Kode lot harus 3-30 karakter: huruf, angka, atau tanda hubung.");
+  }
+  if (!deskripsi || deskripsi.length > 200) throw new LotError(400, "Deskripsi produk wajib diisi, maksimal 200 karakter.");
+  const ids = b.setoranIds;
+  if (!Array.isArray(ids) || ids.length === 0 || !ids.every((x) => typeof x === "string")) {
+    throw new LotError(400, "Pilih minimal satu setoran.");
+  }
+  return { kode, deskripsi, setoranIds: [...new Set<string>(ids)] };
+}
+
+/** Nomor urut lot berikutnya, misalnya 17. */
+export function nextLotNumber(db: DatabaseSync): number {
+  const r = db.prepare("SELECT max(CAST(substr(id, 10) AS INTEGER)) AS n FROM lot").get() as { n: number | null };
+  return (r.n ?? 0) + 1;
+}
+
+const tanggalJakarta = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
+
+export function createLot(db: DatabaseSync, input: LotBaru, now = new Date()): LotRow {
+  return transaction(db, () => {
+    if (db.prepare("SELECT 1 FROM lot WHERE kode = ?").get(input.kode)) {
+      throw new LotError(409, `Kode lot ${input.kode} sudah dipakai.`);
+    }
+    const tersedia = new Map(availableDeposits(db).map((s) => [s.id, s]));
+    const setoran = input.setoranIds.map((id) => {
+      const s = tersedia.get(id);
+      if (!s) throw new LotError(409, `Setoran ${id} tidak ditemukan atau sudah masuk lot lain.`);
+      if (s.statusKebun !== "siap-ekspor") {
+        throw new LotError(422, `Setoran ${id} berasal dari kebun yang belum siap ekspor.`);
+      }
+      return s;
+    });
+    const komoditas = setoran[0].komoditas;
+    if (setoran.some((s) => s.komoditas !== komoditas)) {
+      throw new LotError(422, "Kopi dan kakao tidak boleh dicampur dalam satu lot.");
+    }
+
+    const dibuat = tanggalJakarta(now);
+    const isi = {
+      id: `LOT-${dibuat.slice(0, 4)}-${String(nextLotNumber(db)).padStart(3, "0")}`,
+      kode: input.kode,
+      komoditas,
+      kodeHS: KODE_HS[komoditas],
+      deskripsi: input.deskripsi,
+      beratBersihKg: setoran.reduce((a, s) => a + s.beratKg, 0),
+      dibuat,
+    };
+    const status: StatusLot = volumePerKebun(setoran).some((r) => r.lebih) ? "perlu-catatan" : "siap-paket";
+    const bukti = lotProof({ ...isi, setoran });
+
+    db.prepare(
+      `INSERT INTO lot (id, kode, komoditas, kode_hs, deskripsi, berat_bersih_kg, status, dibuat, merkle_root, proof_hash)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      isi.id, isi.kode, isi.komoditas, isi.kodeHS, isi.deskripsi, isi.beratBersihKg, status, isi.dibuat,
+      bukti.merkleRoot, bukti.proofHash,
+    );
+    const pasang = db.prepare("UPDATE setoran SET lot_id = ? WHERE id = ?");
+    for (const s of setoran) pasang.run(isi.id, s.id);
+    return getLotRow(db, isi.id)!;
+  });
+}
