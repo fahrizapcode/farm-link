@@ -47,4 +47,16 @@ export const migrations: string[] = [
 
   CREATE INDEX setoran_lot ON setoran(lot_id);
   `,
+  `
+  CREATE TABLE anchor (
+    lot_id TEXT PRIMARY KEY REFERENCES lot(id),
+    proof_hash TEXT NOT NULL,
+    tx_hash TEXT NOT NULL UNIQUE,
+    source TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('menunggu', 'tercatat')),
+    kedaluwarsa TEXT NOT NULL,
+    ledger INTEGER,
+    waktu TEXT
+  ) STRICT;
+  `,
 ];
