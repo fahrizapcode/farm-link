@@ -22,6 +22,7 @@ import {
   lot,
   paket,
 } from "@/lib/data";
+import { wajibHalaman } from "@/lib/server/akun";
 import { getAnchor } from "@/lib/server/anchor";
 import { getLotRow, lotDeposits } from "@/lib/server/lots";
 import { explorerTxUrl } from "@/lib/server/stellar";
@@ -45,6 +46,7 @@ export default function Page({ params }: PageProps<"/koperasi/lot/[id]">) {
 
 async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  await wajibHalaman(`/koperasi/lot/${encodeURIComponent(id)}`);
   const db = await store();
   const l = getLotRow(db, id);
   if (!l) notFound();

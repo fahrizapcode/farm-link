@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Card, LotStatus, PageHeader, PillLink, TableWrap, Td, Th } from "@/components/ui";
 import { formatKg, formatTanggal } from "@/lib/data";
+import { wajibHalaman } from "@/lib/server/akun";
 import { listLots } from "@/lib/server/lots";
 import { store } from "@/lib/server/store";
 
@@ -42,6 +43,7 @@ export default function LotPage() {
 }
 
 async function BarisLot() {
+  await wajibHalaman("/koperasi/lot");
   return listLots(await store()).map((l) => (
     <tr key={l.id} className="hover:bg-cream/60">
       <Td>
