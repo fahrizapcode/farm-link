@@ -59,4 +59,46 @@ export const migrations: string[] = [
     waktu TEXT
   ) STRICT;
   `,
+  `
+  CREATE TABLE pengguna (
+    id INTEGER PRIMARY KEY,
+    nama TEXT NOT NULL,
+    kontak TEXT NOT NULL UNIQUE,
+    peran TEXT NOT NULL CHECK (peran IN ('admin', 'staf-ekspor', 'enumerator', 'pengepul', 'supervisor', 'qc')),
+    sandi TEXT,
+    aktif INTEGER NOT NULL DEFAULT 1 CHECK (aktif IN (0, 1)),
+    contoh INTEGER NOT NULL DEFAULT 0 CHECK (contoh IN (0, 1))
+  ) STRICT;
+
+  CREATE TABLE sesi (
+    token_hash TEXT PRIMARY KEY,
+    pengguna_id INTEGER NOT NULL REFERENCES pengguna(id),
+    kedaluwarsa INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE INDEX sesi_pengguna ON sesi(pengguna_id);
+
+  CREATE TABLE percobaan_masuk (
+    kontak TEXT NOT NULL,
+    waktu INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE INDEX percobaan_masuk_kontak ON percobaan_masuk(kontak, waktu);
+
+  CREATE TABLE tautan_sandi (
+    pengguna_id INTEGER PRIMARY KEY REFERENCES pengguna(id),
+    token_hash TEXT NOT NULL UNIQUE,
+    kedaluwarsa INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE jejak (
+    id INTEGER PRIMARY KEY,
+    waktu TEXT NOT NULL,
+    pengguna_id INTEGER REFERENCES pengguna(id),
+    aksi TEXT NOT NULL,
+    objek TEXT NOT NULL
+  ) STRICT;
+
+  CREATE INDEX jejak_objek ON jejak(objek);
+  `,
 ];

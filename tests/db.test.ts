@@ -23,3 +23,8 @@ it("menolak kebun tanpa petani yang terdaftar", () => {
     db.exec("INSERT INTO kebun VALUES ('K1', 'fl_1', 'TIDAK-ADA', 'Kebun', 'Kopi', 1.0, 'hijau', 1)"),
   ).toThrow(/FOREIGN KEY/);
 });
+
+it("menolak peran yang tidak dikenal", () => {
+  const db = openDb(":memory:");
+  expect(() => db.exec("INSERT INTO pengguna (nama, kontak, peran) VALUES ('A', 'a@x', 'bos')")).toThrow(/CHECK/);
+});
