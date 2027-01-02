@@ -2,11 +2,10 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { BERANDA, bolehBuka, type Peran } from "@/lib/peran";
+import { COOKIE_SESI } from "./cookie-sesi";
 import { AppError } from "./error";
 import { UMUR_PANJANG_MS, UMUR_SINGKAT_MS, bacaSesi, buatSesi, hapusSesi, type Akun } from "./sesi";
 import { store } from "./store";
-
-export const COOKIE_SESI = "farmlink_sesi";
 
 /** Akun yang sedang masuk. Selalu dibaca dari database, jadi pencabutan akses langsung berlaku. */
 export const akunSaatIni = cache(async (): Promise<Akun | null> => {
