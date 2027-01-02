@@ -3,6 +3,7 @@ import type { Komoditas, StatusKebun, StatusLot } from "@/lib/data";
 import { lotProof } from "@/lib/proof/lot";
 import { volumePerKebun } from "@/lib/volume";
 import { transaction } from "./db";
+import { AppError } from "./error";
 
 export type SetoranRow = {
   id: string;
@@ -36,14 +37,7 @@ export type LotRow = {
   jumlahSetoran: number;
 };
 
-export class LotError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 409 | 422,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export class LotError extends AppError {}
 
 const PILIH_LOT = `
   SELECT id, kode, komoditas, kode_hs AS kodeHS, deskripsi, berat_bersih_kg AS beratBersihKg, status, dibuat,

@@ -1,4 +1,4 @@
-import { LotError } from "./lots";
+import { AppError } from "./error";
 import { StellarNotConfigured, TxRejected } from "./stellar";
 
 /** Jalankan handler dan ubah error yang dikenal menjadi jawaban JSON. */
@@ -6,7 +6,7 @@ export async function respond(fn: () => Promise<unknown>, status = 200): Promise
   try {
     return Response.json(await fn(), { status });
   } catch (e) {
-    if (e instanceof LotError) return Response.json({ error: e.message }, { status: e.status });
+    if (e instanceof AppError) return Response.json({ error: e.message }, { status: e.status });
     if (e instanceof StellarNotConfigured) return Response.json({ error: e.message }, { status: 503 });
     if (e instanceof TxRejected) return Response.json({ error: e.message }, { status: 502 });
     console.error(e);
@@ -17,11 +17,11 @@ export async function respond(fn: () => Promise<unknown>, status = 200): Promise
 /** Wajib JSON, supaya formulir dari situs lain tidak bisa memicu perubahan. */
 export async function readJson(req: Request): Promise<unknown> {
   if (!req.headers.get("content-type")?.startsWith("application/json")) {
-    throw new LotError(400, "Permintaan harus berupa JSON.");
+    throw new AppError(400, "Permintaan harus berupa JSON.");
   }
   try {
     return await req.json();
   } catch {
-    throw new LotError(400, "JSON tidak sah.");
+    throw new AppError(400, "JSON tidak sah.");
   }
 }
