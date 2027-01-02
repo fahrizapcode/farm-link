@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { Peran } from "@/lib/peran";
 import { AppError } from "./error";
 import { normalKontak } from "./kontak";
 import { cocokSandi } from "./sandi";
@@ -28,4 +29,20 @@ export async function masukDenganSandi(db: DatabaseSync, kontakMasuk: unknown, s
   }
   db.prepare("DELETE FROM percobaan_masuk WHERE kontak = ?").run(kontak);
   return { id: r.id, nama: r.nama, kontak: r.kontak, peran: r.peran };
+}
+
+/** Mode demo menyala saat pengembangan; di produksi harus dinyalakan dengan DEMO_LOGIN=1. */
+export function demoAktif(env: Record<string, string | undefined> = process.env): boolean {
+  return env.DEMO_LOGIN ? env.DEMO_LOGIN === "1" : env.NODE_ENV === "development";
+}
+
+/** Masuk sebagai akun contoh. Akun sungguhan tidak pernah bisa dibuka lewat sini. */
+export function masukDemo(db: DatabaseSync, peran: unknown): Akun {
+  const r =
+    typeof peran === "string" &&
+    db
+      .prepare("SELECT id, nama, kontak, peran FROM pengguna WHERE peran = ? AND contoh = 1 AND aktif = 1 ORDER BY id LIMIT 1")
+      .get(peran as Peran);
+  if (!r) throw new AppError(404, "Akun contoh untuk peran ini tidak ada.");
+  return { ...r } as Akun;
 }
