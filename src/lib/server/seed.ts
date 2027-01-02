@@ -1,8 +1,26 @@
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { kebun, lot, petani, setoran } from "@/lib/data";
+import { kebun, lot, petani, setoran, tim } from "@/lib/data";
+import { LABEL_PERAN, type Peran } from "@/lib/peran";
 import { lotProof } from "@/lib/proof/lot";
 import { transaction } from "./db";
+import { normalKontak } from "./kontak";
+
+const stafFarmlink = [
+  { nama: "Bayu Prasetyo", peran: "Supervisor", email: "bayu@farmlink.example" },
+  { nama: "Andini Larasati", peran: "Peninjau QC", email: "andini@farmlink.example" },
+];
+
+/** Akun contoh tidak punya kata sandi; hanya bisa dibuka lewat mode demo atau tautan sandi. */
+export function seedPenggunaIfEmpty(db: DatabaseSync) {
+  transaction(db, () => {
+    const { n } = db.prepare("SELECT count(*) AS n FROM pengguna").get() as { n: number };
+    if (n > 0) return;
+    const peranDari = Object.fromEntries(Object.entries(LABEL_PERAN).map(([p, label]) => [label, p as Peran]));
+    const add = db.prepare("INSERT INTO pengguna (nama, kontak, peran, contoh) VALUES (?, ?, ?, 1)");
+    for (const m of [...tim, ...stafFarmlink]) add.run(m.nama, normalKontak(m.email), peranDari[m.peran]);
+  });
+}
 
 /** Isi database kosong dengan data contoh yang sama dengan tampilan UI. */
 export function seedIfEmpty(db: DatabaseSync) {
