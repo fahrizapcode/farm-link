@@ -1,24 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { Building2, ClipboardCheck, Globe2, Scale, Smartphone, Sprout } from "lucide-react";
+import { useState, type ReactNode, type SubmitEvent } from "react";
 import { ImageSlot } from "@/components/image-slot";
 import { LangSwitch } from "@/components/lang-switch";
-import { ArrowDot, Field, Logo, PillLink, inputClass } from "@/components/ui";
+import { ArrowDot, Field, Logo, PillButton, inputClass } from "@/components/ui";
+import { bukaSesi } from "@/lib/buka-sesi";
 import { useLang } from "@/lib/i18n";
+import { KirimError } from "@/lib/send-json";
 
-const roles = [
-  { href: "/koperasi", icon: Building2 },
-  { href: "/lapangan", icon: Smartphone },
-  { href: "/pengepul", icon: Scale },
-  { href: "/supervisor", icon: Sprout },
-  { href: "/qc", icon: ClipboardCheck },
-  { href: "/verifikasi", icon: Globe2 },
-];
-
-export function LoginView() {
+export function LoginView({ demo }: { demo: ReactNode }) {
   const { t } = useLang();
   const l = t.login;
+  const [error, setError] = useState<"errInput" | "errWrong" | "errLimit" | "errOther" | null>(null);
+  const [sibuk, setSibuk] = useState(false);
+
+  const masuk = async (e: SubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setSibuk(true);
+    setError(null);
+    try {
+      await bukaSesi("/api/auth/masuk", { kontak: f.get("kontak"), sandi: f.get("sandi"), ingat: f.has("ingat") });
+    } catch (err) {
+      const status = err instanceof KirimError ? err.status : 0;
+      setError(status === 400 ? "errInput" : status === 401 ? "errWrong" : status === 429 ? "errLimit" : "errOther");
+      setSibuk(false);
+    }
+  };
 
   return (
     <div className="page-enter grid min-h-screen lg:grid-cols-[1fr_1.05fr]">
@@ -33,46 +42,28 @@ export function LoginView() {
           <h1 className="text-[36px] leading-tight tracking-tight">{l.title}</h1>
           <p className="mt-2 text-sm text-muted">{l.subtitle}</p>
 
-          <div className="mt-8 space-y-4">
+          <form onSubmit={masuk} className="mt-8 space-y-4" noValidate>
             <Field label={l.email}>
-              <input className={inputClass} placeholder={l.emailPh} />
+              <input className={inputClass} name="kontak" autoComplete="username" placeholder={l.emailPh} />
             </Field>
             <Field label={l.password}>
-              <input className={inputClass} type="password" placeholder="••••••••" />
+              <input className={inputClass} name="sandi" type="password" autoComplete="current-password" placeholder="••••••••" />
             </Field>
-            <div className="flex items-center justify-between text-sm">
-              <label className="flex items-center gap-2 text-muted">
-                <input type="checkbox" className="accent-forest-700" /> {l.remember}
-              </label>
-              <Link href="#" className="text-forest-700 hover:underline">
-                {l.forgot}
-              </Link>
-            </div>
-            <PillLink href="/koperasi" className="w-full justify-between">
-              {l.submit}
-            </PillLink>
-          </div>
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <input type="checkbox" name="ingat" className="accent-forest-700" /> {l.remember}
+            </label>
+            {error && (
+              <p role="alert" className="text-sm text-bad">
+                {l[error]}
+              </p>
+            )}
+            <PillButton type="submit" arrow disabled={sibuk} className="w-full justify-between">
+              {sibuk ? l.busy : l.submit}
+            </PillButton>
+            <p className="text-xs text-muted">{l.forgot}</p>
+          </form>
 
-          <div className="mt-10">
-            <p className="text-xs uppercase tracking-[0.14em] text-muted">{l.demo}</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {roles.map((r, i) => (
-                <Link
-                  key={r.href}
-                  href={r.href}
-                  className="group flex items-start gap-3 rounded-2xl border border-line bg-paper p-3 transition-colors hover:border-forest-700/40"
-                >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cream text-forest-700 group-hover:bg-lime">
-                    <r.icon className="size-4" />
-                  </span>
-                  <span>
-                    <span className="block text-sm font-medium">{l.roles[i].title}</span>
-                    <span className="block text-xs text-muted">{l.roles[i].desc}</span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </div>
+          {demo}
 
           <p className="mt-8 text-sm text-muted">
             {l.noAccount}{" "}

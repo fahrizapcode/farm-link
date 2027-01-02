@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { wajibHalaman } from "@/lib/server/akun";
 import { availableDeposits, nextLotNumber } from "@/lib/server/lots";
 import { store } from "@/lib/server/store";
 import { LotBuilder } from "./builder";
@@ -15,6 +16,7 @@ export default function Page() {
 }
 
 async function Builder() {
+  await wajibHalaman("/koperasi/lot/baru");
   const db = await store();
   // Ambil kolom yang dipakai saja; salt tidak boleh sampai ke browser.
   const tersedia = availableDeposits(db).map((s) => ({

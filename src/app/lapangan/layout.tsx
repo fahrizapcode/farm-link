@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AkunPonsel } from "@/components/akun";
 import { PhoneFrame } from "@/components/phone-frame";
 
 export const metadata: Metadata = { title: "Aplikasi lapangan" };
@@ -7,6 +8,7 @@ export default function LapanganLayout({ children }: LayoutProps<"/lapangan">) {
   return (
     <PhoneFrame
       title="Aplikasi enumerator"
+      akun={<AkunPonsel />}
       points={[
         "Seluruh alur berjalan dalam mode pesawat; data tersimpan di perangkat sampai 14 hari.",
         "Pemetaan tidak bisa dimulai sebelum persetujuan petani tersimpan.",

@@ -3,6 +3,8 @@ import type { Komoditas, StatusKebun, StatusLot } from "@/lib/data";
 import { lotProof } from "@/lib/proof/lot";
 import { volumePerKebun } from "@/lib/volume";
 import { transaction } from "./db";
+import { AppError } from "./error";
+import { catatJejak } from "./jejak";
 
 export type SetoranRow = {
   id: string;
@@ -36,14 +38,7 @@ export type LotRow = {
   jumlahSetoran: number;
 };
 
-export class LotError extends Error {
-  constructor(
-    readonly status: 400 | 404 | 409 | 422,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export class LotError extends AppError {}
 
 const PILIH_LOT = `
   SELECT id, kode, komoditas, kode_hs AS kodeHS, deskripsi, berat_bersih_kg AS beratBersihKg, status, dibuat,
@@ -102,7 +97,7 @@ export function nextLotNumber(db: DatabaseSync): number {
 
 const tanggalJakarta = (d: Date) => d.toLocaleDateString("sv-SE", { timeZone: "Asia/Jakarta" });
 
-export function createLot(db: DatabaseSync, input: LotBaru, now = new Date()): LotRow {
+export function createLot(db: DatabaseSync, input: LotBaru, now = new Date(), oleh: number | null = null): LotRow {
   return transaction(db, () => {
     if (db.prepare("SELECT 1 FROM lot WHERE kode = ?").get(input.kode)) {
       throw new LotError(409, `Kode lot ${input.kode} sudah dipakai.`);
@@ -143,12 +138,13 @@ export function createLot(db: DatabaseSync, input: LotBaru, now = new Date()): L
     );
     const pasang = db.prepare("UPDATE setoran SET lot_id = ? WHERE id = ?");
     for (const s of setoran) pasang.run(isi.id, s.id);
+    catatJejak(db, oleh, "lot.buat", isi.id, now);
     return getLotRow(db, isi.id)!;
   });
 }
 
 /** Catatan pengelola membuka lot yang tertahan karena volumenya melebihi kapasitas. */
-export function addLotNote(db: DatabaseSync, id: string, catatan: unknown): LotRow {
+export function addLotNote(db: DatabaseSync, id: string, catatan: unknown, oleh: number | null = null): LotRow {
   const teks = typeof catatan === "string" ? catatan.trim() : "";
   if (teks.length < 10 || teks.length > 1000) throw new LotError(400, "Catatan harus 10-1000 karakter.");
   return transaction(db, () => {
@@ -156,6 +152,7 @@ export function addLotNote(db: DatabaseSync, id: string, catatan: unknown): LotR
     if (!l) throw new LotError(404, "Lot tidak ditemukan.");
     if (l.status !== "perlu-catatan") throw new LotError(409, "Lot ini tidak sedang menunggu catatan.");
     db.prepare("UPDATE lot SET catatan_pengelola = ?, status = 'siap-paket' WHERE id = ?").run(teks, id);
+    catatJejak(db, oleh, "lot.catatan", id);
     return getLotRow(db, id)!;
   });
 }
