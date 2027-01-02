@@ -7,7 +7,7 @@ import { store } from "@/lib/server/store";
 export function POST(req: Request) {
   return respond(async () => {
     const input = await readJson(req);
-    await wajibPeran(PENGELOLA_LOT);
-    return createLot(await store(), parseLotBaru(input));
+    const akun = await wajibPeran(PENGELOLA_LOT);
+    return createLot(await store(), parseLotBaru(input), new Date(), akun.id);
   }, 201);
 }

@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { PERAN_KOPERASI, type Peran } from "@/lib/peran";
 import { transaction } from "./db";
 import { AppError } from "./error";
+import { catatJejak, objekAkun } from "./jejak";
 import { normalKontak } from "./kontak";
 import { hashSandi, periksaSandiBaru } from "./sandi";
 import { hapusSemuaSesi, type Akun } from "./sesi";
@@ -41,7 +42,7 @@ function simpanTautan(db: DatabaseSync, penggunaId: number, now: Date): string {
   return token;
 }
 
-export function undangAnggota(db: DatabaseSync, body: unknown, now = new Date()) {
+export function undangAnggota(db: DatabaseSync, body: unknown, now = new Date(), oleh: number | null = null) {
   const b = (body ?? {}) as Record<string, unknown>;
   const nama = typeof b.nama === "string" ? b.nama.trim() : "";
   if (!nama || nama.length > 100) throw new AppError(400, "Nama wajib diisi, maksimal 100 karakter.");
@@ -56,14 +57,16 @@ export function undangAnggota(db: DatabaseSync, body: unknown, now = new Date())
       .prepare("INSERT INTO pengguna (nama, kontak, peran) VALUES (?, ?, ?)")
       .run(nama, kontak, peran);
     const id = Number(lastInsertRowid);
+    catatJejak(db, oleh, "akun.undang", objekAkun(id), now);
     return { anggota: anggota(db, id), token: simpanTautan(db, id, now) };
   });
 }
 
-export function buatTautanSandi(db: DatabaseSync, id: number, now = new Date()) {
+export function buatTautanSandi(db: DatabaseSync, id: number, now = new Date(), oleh: number | null = null) {
   return transaction(db, () => {
     const a = anggota(db, id);
     if (!a.aktif) throw new AppError(409, "Aktifkan akun ini dulu.");
+    catatJejak(db, oleh, "akun.tautan", objekAkun(id), now);
     return { anggota: a, token: simpanTautan(db, id, now) };
   });
 }
@@ -78,6 +81,7 @@ export function setAktif(db: DatabaseSync, id: number, aktif: unknown, olehId: n
       hapusSemuaSesi(db, id);
       db.prepare("DELETE FROM tautan_sandi WHERE pengguna_id = ?").run(id);
     }
+    catatJejak(db, olehId, aktif ? "akun.aktif" : "akun.nonaktif", objekAkun(id));
     return anggota(db, id);
   });
 }
@@ -107,6 +111,7 @@ export async function pakaiTautan(db: DatabaseSync, token: string, sandiBaru: un
     db.prepare("DELETE FROM tautan_sandi WHERE pengguna_id = ?").run(akun.id);
     db.prepare("DELETE FROM percobaan_masuk WHERE kontak = ?").run(akun.kontak);
     hapusSemuaSesi(db, akun.id);
+    catatJejak(db, akun.id, "akun.sandi", objekAkun(akun.id), now);
     return akun;
   });
 }

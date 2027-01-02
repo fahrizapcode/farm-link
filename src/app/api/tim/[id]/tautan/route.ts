@@ -6,8 +6,8 @@ import { buatTautanSandi } from "@/lib/server/tim";
 export function POST(req: Request, ctx: RouteContext<"/api/tim/[id]/tautan">) {
   return respond(async () => {
     await readJson(req);
-    await wajibPeran(["admin"]);
-    const { anggota, token } = buatTautanSandi(await store(), Number((await ctx.params).id));
+    const admin = await wajibPeran(["admin"]);
+    const { anggota, token } = buatTautanSandi(await store(), Number((await ctx.params).id), new Date(), admin.id);
     return { anggota, tautan: `/buat-sandi/${token}` };
   }, 201);
 }

@@ -24,6 +24,7 @@ import {
 } from "@/lib/data";
 import { wajibHalaman } from "@/lib/server/akun";
 import { getAnchor } from "@/lib/server/anchor";
+import { LABEL_AKSI, jejakObjek } from "@/lib/server/jejak";
 import { getLotRow, lotDeposits } from "@/lib/server/lots";
 import { explorerTxUrl } from "@/lib/server/stellar";
 import { store } from "@/lib/server/store";
@@ -51,6 +52,7 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
   const l = getLotRow(db, id);
   if (!l) notFound();
   const st = lotDeposits(db, l.id);
+  const jejak = jejakObjek(db, l.id);
   const anchor = getAnchor(db, l.id);
   const pk = paket.find((p) => p.lotId === l.id);
   const perKebun = volumePerKebun(st);
@@ -224,6 +226,31 @@ async function LotDetail({ params }: { params: Promise<{ id: string }> }) {
           <span className="text-muted">Total</span>
           <Badge tone="dark">{formatKg(st.reduce((a, s) => a + s.beratKg, 0))}</Badge>
         </div>
+      </Card>
+
+      <Card className="mt-4">
+        <CardHeader title="Riwayat" desc="Siapa mengubah lot ini dan kapan (WIB)." />
+        {jejak.length === 0 ? (
+          <p className="px-5 py-4 text-sm text-muted">Belum ada tindakan yang tercatat.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {jejak.map((j) => (
+              <li key={j.id} className="flex flex-wrap justify-between gap-x-4 px-5 py-3 text-sm">
+                <span>
+                  {LABEL_AKSI[j.aksi]}
+                  <span className="text-muted"> · {j.nama ?? "Tidak diketahui"}</span>
+                </span>
+                <span className="text-muted">
+                  {new Date(j.waktu).toLocaleString("id-ID", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                    timeZone: "Asia/Jakarta",
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
     </>
   );

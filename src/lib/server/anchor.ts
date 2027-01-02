@@ -1,4 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
+import { transaction } from "./db";
+import { catatJejak } from "./jejak";
 import { LotError, getLotRow } from "./lots";
 import { TxRejected, type Ledger } from "./stellar";
 
@@ -48,7 +50,13 @@ async function perbarui(db: DatabaseSync, a: AnchorRow, ledger: Ledger, now: Dat
  * Hash transaksi disimpan sebelum dikirim, jadi kalau koneksi putus di tengah
  * jalan, percobaan berikutnya memeriksa ledger dulu dan tidak mengirim ganda.
  */
-export async function anchorLot(db: DatabaseSync, lotId: string, ledger: Ledger, now = new Date()): Promise<AnchorRow> {
+export async function anchorLot(
+  db: DatabaseSync,
+  lotId: string,
+  ledger: Ledger,
+  now = new Date(),
+  oleh: number | null = null,
+): Promise<AnchorRow> {
   const l = getLotRow(db, lotId);
   if (!l) throw new LotError(404, "Lot tidak ditemukan.");
   if (l.status === "draf") throw new LotError(422, "Lot masih draf.");
@@ -62,14 +70,19 @@ export async function anchorLot(db: DatabaseSync, lotId: string, ledger: Ledger,
   }
 
   const tx = await ledger.siapkan(l.proofHash);
-  const { changes } = db
-    .prepare(
-      `INSERT INTO anchor (lot_id, proof_hash, tx_hash, source, status, kedaluwarsa)
-       VALUES (?, ?, ?, ?, 'menunggu', ?) ON CONFLICT DO NOTHING`,
-    )
-    .run(lotId, l.proofHash, tx.txHash, tx.source, tx.kedaluwarsa.toISOString());
+  const tersimpan = transaction(db, () => {
+    const { changes } = db
+      .prepare(
+        `INSERT INTO anchor (lot_id, proof_hash, tx_hash, source, status, kedaluwarsa)
+         VALUES (?, ?, ?, ?, 'menunggu', ?) ON CONFLICT DO NOTHING`,
+      )
+      .run(lotId, l.proofHash, tx.txHash, tx.source, tx.kedaluwarsa.toISOString());
+    if (changes === 0) return false;
+    catatJejak(db, oleh, "lot.stellar", lotId, now);
+    return true;
+  });
   // Permintaan lain mendahului; biarkan yang itu selesai.
-  if (changes === 0) throw new LotError(409, "Lot ini sedang dicatat ke Stellar. Coba lagi sebentar.");
+  if (!tersimpan) throw new LotError(409, "Lot ini sedang dicatat ke Stellar. Coba lagi sebentar.");
 
   try {
     await tx.kirim();
