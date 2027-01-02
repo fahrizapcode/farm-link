@@ -7,11 +7,9 @@ import {
   Archive,
   Bell,
   Boxes,
-  ChevronDown,
   ClipboardCheck,
   FileStack,
   LayoutDashboard,
-  LogOut,
   Map,
   Menu,
   Scale,
@@ -35,7 +33,6 @@ const nav: Record<Area, { label: string; items: { href: string; label: string; i
       { href: "/koperasi/setoran", label: "Setoran", icon: Scale },
       { href: "/koperasi/lot", label: "Lot", icon: Boxes },
       { href: "/koperasi/paket", label: "Paket data", icon: FileStack },
-      { href: "/koperasi/tim", label: "Tim & peran", icon: UserCog },
       { href: "/koperasi/arsip", label: "Ekspor arsip", icon: Archive },
     ],
   },
@@ -49,25 +46,38 @@ const nav: Record<Area, { label: string; items: { href: string; label: string; i
   },
 };
 
-const roles = [
-  { href: "/koperasi", label: "Pengelola koperasi" },
-  { href: "/lapangan", label: "Enumerator (aplikasi lapangan)" },
-  { href: "/pengepul", label: "Pengepul (aplikasi setoran)" },
-  { href: "/supervisor", label: "Supervisor enumerator" },
-  { href: "/qc", label: "Peninjau QC" },
-  { href: "/verifikasi", label: "Pembeli Eropa (verifikasi)" },
-];
+const kelasMenu = (active: boolean) =>
+  cx(
+    "flex items-center gap-3 rounded-full px-3.5 py-2.5 text-sm transition-colors",
+    active ? "bg-lime font-medium text-forest-900" : "text-white/75 hover:bg-white/[0.07] hover:text-white",
+  );
 
-const user: Record<Area, { nama: string; sub: string }> = {
-  koperasi: { nama: "Teuku Ramli", sub: "KP Lestari Gayo" },
-  qc: { nama: "Andini Larasati", sub: "Analis GIS · Farmlink" },
-  supervisor: { nama: "Bayu Prasetyo", sub: "Koordinator lapangan" },
-};
+export function MenuTim() {
+  const active = usePathname().startsWith("/koperasi/tim");
+  return (
+    <Link href="/koperasi/tim" className={kelasMenu(active)}>
+      <UserCog className="size-[18px]" strokeWidth={1.8} />
+      Tim & peran
+    </Link>
+  );
+}
 
-export function AppShell({ area, children }: { area: Area; children: ReactNode }) {
+/** Slot diisi dari server karena isinya tergantung akun yang masuk. */
+export function AppShell({
+  area,
+  menuAdmin,
+  kartuAkun,
+  peranAktif,
+  children,
+}: {
+  area: Area;
+  menuAdmin?: ReactNode;
+  kartuAkun: ReactNode;
+  peranAktif: ReactNode;
+  children: ReactNode;
+}) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
-  const [roleOpen, setRoleOpen] = useState(false);
   const cfg = nav[area];
 
   const isActive = (href: string, exact?: boolean) =>
@@ -84,24 +94,21 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
         </button>
       </div>
       <p className="px-5 pb-2 text-[11px] uppercase tracking-[0.16em] text-white/40">{cfg.label}</p>
-      <nav className="flex-1 space-y-1 px-3">
+      <nav className="flex-1 space-y-1 px-3" onClick={() => setOpen(false)}>
         {cfg.items.map(({ href, label, icon: Icon, exact }) => {
           const active = isActive(href, exact);
           return (
             <Link
               key={href}
               href={href}
-              onClick={() => setOpen(false)}
-              className={cx(
-                "flex items-center gap-3 rounded-full px-3.5 py-2.5 text-sm transition-colors",
-                active ? "bg-lime font-medium text-forest-900" : "text-white/75 hover:bg-white/[0.07] hover:text-white",
-              )}
+              className={kelasMenu(active)}
             >
               <Icon className="size-[18px]" strokeWidth={1.8} />
               {label}
             </Link>
           );
         })}
+        {menuAdmin}
       </nav>
       <div className="m-3 rounded-2xl bg-white/[0.06] p-4">
         <div className="flex items-center gap-2 text-xs text-white/70">
@@ -112,18 +119,7 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
           Batch terakhir 26 Okt, 09.00 · 14 event · Merkle root ditulis dalam satu transaksi.
         </p>
       </div>
-      <div className="flex items-center gap-3 border-t border-white/10 px-5 py-4">
-        <div className="grid size-9 place-items-center rounded-full bg-lime text-sm font-semibold text-forest-900">
-          {user[area].nama.split(" ").map((s) => s[0]).slice(0, 2).join("")}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm">{user[area].nama}</p>
-          <p className="truncate text-xs text-white/50">{user[area].sub}</p>
-        </div>
-        <Link href="/masuk" aria-label="Keluar" className="text-white/50 hover:text-white">
-          <LogOut className="size-4" />
-        </Link>
-      </div>
+      {kartuAkun}
     </div>
   );
 
@@ -143,30 +139,7 @@ export function AppShell({ area, children }: { area: Area; children: ReactNode }
           <button className="lg:hidden" onClick={() => setOpen(true)} aria-label="Buka menu">
             <Menu className="size-5" />
           </button>
-          <div className="relative">
-            <button
-              onClick={() => setRoleOpen((v) => !v)}
-              className="inline-flex items-center gap-2 rounded-full border border-line bg-paper px-3.5 py-1.5 text-xs"
-            >
-              <span className="text-muted">Lihat sebagai:</span>
-              <span className="font-medium">{roles.find((r) => pathname.startsWith(r.href))?.label ?? "Pengelola koperasi"}</span>
-              <ChevronDown className="size-3.5" />
-            </button>
-            {roleOpen && (
-              <div className="absolute left-0 top-full z-50 mt-2 w-64 overflow-hidden rounded-2xl border border-line bg-paper py-1.5 shadow-xl shadow-ink/5">
-                {roles.map((r) => (
-                  <Link
-                    key={r.href}
-                    href={r.href}
-                    onClick={() => setRoleOpen(false)}
-                    className="block px-4 py-2 text-sm hover:bg-cream"
-                  >
-                    {r.label}
-                  </Link>
-                ))}
-              </div>
-            )}
-          </div>
+          {peranAktif}
           <div className="ml-auto flex items-center gap-2">
             <span className="hidden items-center gap-1.5 rounded-full bg-ok-soft px-3 py-1.5 text-xs text-ok sm:inline-flex">
               <span className="size-1.5 rounded-full bg-ok" />

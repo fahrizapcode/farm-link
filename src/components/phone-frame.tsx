@@ -1,6 +1,4 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
 import { Logo, Tag } from "./ui";
 
 /**
@@ -10,18 +8,20 @@ import { Logo, Tag } from "./ui";
 export function PhoneFrame({
   title,
   points,
+  akun,
   children,
 }: {
   title: string;
   points: string[];
+  akun: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="min-h-screen bg-cream lg:grid lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:gap-12 lg:px-10 lg:py-10">
       <aside className="hidden max-w-sm justify-self-end lg:block">
-        <Link href="/masuk" className="mb-10 inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
-          <ChevronLeft className="size-4" /> Ganti peran
-        </Link>
+        <div className="mb-10">
+          {akun}
+        </div>
         <div>
           <Logo />
         </div>
@@ -44,6 +44,10 @@ export function PhoneFrame({
         <div className="h-full overflow-y-auto no-scrollbar">{children}</div>
       </div>
 
+      {/* Panel samping tersembunyi di HP, jadi akun ditaruh di bawah. */}
+      <div className="border-t border-line px-5 py-4 lg:hidden">
+        {akun}
+      </div>
       <div className="hidden lg:block" />
     </div>
   );
